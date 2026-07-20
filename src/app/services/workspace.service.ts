@@ -10,6 +10,8 @@ export class WorkspaceService {
   readonly selectedDocumentId = signal<string | null>(null);
   readonly currentPage = signal(1);
   readonly scale = signal(1);
+  readonly showPatches = signal(false);
+  readonly patchSize = signal(16);
 
   readonly selectedDocument = computed(() =>
     this.documents().find((doc) => doc.id === this.selectedDocumentId()) ?? null,

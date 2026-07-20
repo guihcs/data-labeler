@@ -38,7 +38,17 @@ export class PdfService {
 
   async getPage(file: File, pageNumber: number): Promise<PDFPageProxy> {
     const doc = await this.loadDocument(file);
-    return doc.getPage(pageNumber);
+    try {
+      return await doc.getPage(pageNumber);
+    } catch (error) {
+      // pdf.js's worker can end up unable to resolve some pages of a document (throwing
+      // "Invalid page request" even for in-range page numbers) when many PDFs are parsed
+      // concurrently, e.g. selecting a folder with several PDFs at once. Re-parsing the same
+      // bytes from scratch in isolation reliably recovers, so evict the cache and retry once.
+      this.documentCache.delete(file);
+      const freshDoc = await this.loadDocument(file);
+      return freshDoc.getPage(pageNumber);
+    }
   }
 
   async renderPageToCanvas(

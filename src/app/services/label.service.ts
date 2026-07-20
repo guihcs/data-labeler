@@ -25,11 +25,13 @@ export class LabelService {
     this.labels().find((label) => label.id === this.activeLabelId()) ?? null,
   );
 
-  addLabel(name: string): Label {
-    const color = PALETTE[this.labels().length % PALETTE.length];
-    const label: Label = { id: `label-${nextId++}`, name, color };
+  addLabel(name: string, color?: string, options?: { activate?: boolean }): Label {
+    const resolvedColor = color ?? PALETTE[this.labels().length % PALETTE.length];
+    const label: Label = { id: `label-${nextId++}`, name, color: resolvedColor };
     this.labels.update((labels) => [...labels, label]);
-    this.activeLabelId.set(label.id);
+    if (options?.activate !== false) {
+      this.activeLabelId.set(label.id);
+    }
     return label;
   }
 
@@ -46,6 +48,10 @@ export class LabelService {
 
   setActiveLabel(id: string | null): void {
     this.activeLabelId.set(id);
+  }
+
+  toggleActive(id: string): void {
+    this.activeLabelId.set(this.activeLabelId() === id ? null : id);
   }
 
   labelById(id: string): Label | undefined {

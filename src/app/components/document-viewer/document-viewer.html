@@ -26,17 +26,17 @@
       <label>
         <input
           type="checkbox"
-          [checked]="showPatches()"
-          (change)="showPatches.set($any($event.target).checked)"
+          [checked]="workspace.showPatches()"
+          (change)="workspace.showPatches.set($any($event.target).checked)"
         />
         Patches
       </label>
-      @if (showPatches()) {
+      @if (workspace.showPatches()) {
         <input
           class="patch-size-input"
           type="number"
           min="1"
-          [value]="patchSize()"
+          [value]="workspace.patchSize()"
           (input)="onPatchSizeInput($event)"
           title="Patch size in pixels"
         />
@@ -44,12 +44,44 @@
       }
     </div>
 
-    <div class="active-label" [class.none]="!labelService.activeLabel()">
-      @if (labelService.activeLabel(); as label) {
+    <div class="reading-order-toggle">
+      <button
+        type="button"
+        class="mode-btn"
+        [class.active]="readingOrderMode()"
+        (click)="toggleReadingOrderMode()"
+      >
+        Reading order
+      </button>
+      @if (readingOrderMode()) {
+        <button type="button" class="reset-link" (click)="resetReadingOrder()">Reset</button>
+      }
+    </div>
+
+    <div class="auto-split-toggle">
+      <button
+        type="button"
+        class="mode-btn"
+        [class.active]="autoSplitMode()"
+        (click)="toggleAutoSplitMode()"
+        title="Select an area to auto-create a box per line of text inside it"
+      >
+        Auto split
+      </button>
+    </div>
+
+    <div class="active-label" [class.none]="!labelService.activeLabel() && !readingOrderMode()">
+      @if (readingOrderMode()) {
+        Click boxes in the order they should be read
+      } @else if (labelService.activeLabel(); as label) {
         <span class="swatch" [style.background]="label.color"></span>
-        Drawing with <strong>{{ label.name }}</strong>
+        @if (autoSplitMode()) {
+          Select an area to auto-split into lines with <strong>{{ label.name }}</strong>
+        } @else {
+          Drawing with <strong>{{ label.name }}</strong>
+        }
       } @else {
-        Select a label on the right to start drawing boxes
+        Select a label to start drawing boxes
       }
     </div>
   } @else {
@@ -57,57 +89,81 @@
   }
 </div>
 
-<div class="canvas-scroll" #scrollContainer>
-  @if (!workspace.selectedDocument()) {
-    <div class="empty-state">Select a folder on the left, then choose a file to start labeling.</div>
-  } @else if (renderError()) {
-    <div class="empty-state error">
-      Couldn't render <strong>{{ workspace.selectedDocument()!.name }}</strong>.<br />
-      {{ renderError() }}
-    </div>
-  } @else {
-    <div class="page-wrapper">
-      <canvas #contentCanvas></canvas>
-      <div
-        class="overlay"
-        #overlay
-        [class.drawable]="!!labelService.activeLabel()"
-        (pointerdown)="onOverlayPointerDown($event)"
-      >
-        @for (box of pageAnnotations(); track box.id) {
-          <div
-            class="box"
-            [class.selected]="annotationService.selectedAnnotationId() === box.id"
-            [style.left.%]="box.x * 100"
-            [style.top.%]="box.y * 100"
-            [style.width.%]="box.width * 100"
-            [style.height.%]="box.height * 100"
-            [style.--box-color]="labelColor(box.labelId)"
-            (pointerdown)="onBoxPointerDown($event, box)"
-          >
-            <span class="box-label">{{ labelName(box.labelId) }}</span>
-            @if (annotationService.selectedAnnotationId() === box.id) {
-              <span class="handle nw" (pointerdown)="onResizeHandlePointerDown($event, box, 'nw')"></span>
-              <span class="handle ne" (pointerdown)="onResizeHandlePointerDown($event, box, 'ne')"></span>
-              <span class="handle sw" (pointerdown)="onResizeHandlePointerDown($event, box, 'sw')"></span>
-              <span class="handle se" (pointerdown)="onResizeHandlePointerDown($event, box, 'se')"></span>
-              <button type="button" class="box-delete" (pointerdown)="onDeleteBox($event, box)">×</button>
-            }
-          </div>
-        }
-        @if (draftBox(); as draft) {
-          <div
-            class="box drafting"
-            [style.left.%]="draft.x * 100"
-            [style.top.%]="draft.y * 100"
-            [style.width.%]="draft.width * 100"
-            [style.height.%]="draft.height * 100"
-          ></div>
-        }
-      </div>
-      @if (showPatches()) {
-        <div class="patch-grid" [style.backgroundSize]="patchGridSize()"></div>
+<div class="viewer-body">
+  @if (workspace.selectedDocument() && labelService.labels().length > 0) {
+    <div class="label-palette">
+      <div class="palette-title">Labels</div>
+      @for (label of labelService.labels(); track label.id) {
+        <button
+          type="button"
+          class="palette-item"
+          [class.active]="labelService.activeLabelId() === label.id"
+          [title]="label.name"
+          (click)="selectPaletteLabel(label.id)"
+        >
+          <span class="swatch" [style.background]="label.color"></span>
+          <span class="palette-name">{{ label.name }}</span>
+        </button>
       }
     </div>
   }
+
+  <div class="canvas-scroll" #scrollContainer>
+    @if (!workspace.selectedDocument()) {
+      <div class="empty-state">Select a folder on the left, then choose a file to start labeling.</div>
+    } @else if (renderError()) {
+      <div class="empty-state error">
+        Couldn't render <strong>{{ workspace.selectedDocument()!.name }}</strong>.<br />
+        {{ renderError() }}
+      </div>
+    } @else {
+      <div class="page-wrapper">
+        <canvas #contentCanvas></canvas>
+        <div
+          class="overlay"
+          #overlay
+          [class.drawable]="!!labelService.activeLabel() && !readingOrderMode()"
+          [class.reading-order]="readingOrderMode()"
+          (pointerdown)="onOverlayPointerDown($event)"
+        >
+          @for (box of pageAnnotations(); track box.id) {
+            <div
+              class="box"
+              [class.selected]="annotationService.selectedAnnotationId() === box.id"
+              [style.left.%]="box.x * 100"
+              [style.top.%]="box.y * 100"
+              [style.width.%]="box.width * 100"
+              [style.height.%]="box.height * 100"
+              [style.--box-color]="labelColor(box.labelId)"
+              (pointerdown)="onBoxPointerDown($event, box)"
+            >
+              <span class="box-label">{{ labelName(box.labelId) }}</span>
+              @if (box.readingOrder != null) {
+                <span class="reading-order-badge">{{ box.readingOrder }}</span>
+              }
+              @if (annotationService.selectedAnnotationId() === box.id) {
+                <span class="handle nw" (pointerdown)="onResizeHandlePointerDown($event, box, 'nw')"></span>
+                <span class="handle ne" (pointerdown)="onResizeHandlePointerDown($event, box, 'ne')"></span>
+                <span class="handle sw" (pointerdown)="onResizeHandlePointerDown($event, box, 'sw')"></span>
+                <span class="handle se" (pointerdown)="onResizeHandlePointerDown($event, box, 'se')"></span>
+                <button type="button" class="box-delete" (pointerdown)="onDeleteBox($event, box)">×</button>
+              }
+            </div>
+          }
+          @if (draftBox(); as draft) {
+            <div
+              class="box drafting"
+              [style.left.%]="draft.x * 100"
+              [style.top.%]="draft.y * 100"
+              [style.width.%]="draft.width * 100"
+              [style.height.%]="draft.height * 100"
+            ></div>
+          }
+        </div>
+        @if (workspace.showPatches()) {
+          <div class="patch-grid" [style.backgroundSize]="patchGridSize()"></div>
+        }
+      </div>
+    }
+  </div>
 </div>

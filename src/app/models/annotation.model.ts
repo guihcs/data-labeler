@@ -10,4 +10,6 @@ export interface BoxAnnotation {
   width: number;
   height: number;
   text: string;
+  /** Position in the reading order for this document page; null until assigned. */
+  readingOrder: number | null;
 }

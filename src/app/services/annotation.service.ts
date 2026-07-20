@@ -41,7 +41,44 @@ export class AnnotationService {
     }
   }
 
+  /** Removes every annotation on a document (all pages). Used before re-importing a
+   *  document's annotations so a repeated import doesn't duplicate boxes. */
+  clearDocument(documentId: string): void {
+    this.annotations.update((all) => all.filter((a) => a.documentId !== documentId));
+    if (this.selectedAnnotation()?.documentId === documentId) {
+      this.selectedAnnotationId.set(null);
+    }
+  }
+
   select(id: string | null): void {
     this.selectedAnnotationId.set(id);
+  }
+
+  /** Assigns the next reading-order number to an unnumbered box, or clears a numbered
+   *  one and shifts the rest down so the remaining sequence stays contiguous. */
+  toggleReadingOrder(documentId: string, page: number, id: string): void {
+    const pageBoxes = this.forPage(documentId, page);
+    const target = pageBoxes.find((box) => box.id === id);
+    if (!target) return;
+
+    if (target.readingOrder == null) {
+      const next = pageBoxes.reduce((max, box) => Math.max(max, box.readingOrder ?? 0), 0) + 1;
+      this.annotations.update((all) => all.map((box) => (box.id === id ? { ...box, readingOrder: next } : box)));
+    } else {
+      const removed = target.readingOrder;
+      this.annotations.update((all) =>
+        all.map((box) => {
+          if (box.documentId !== documentId || box.page !== page || box.readingOrder == null) return box;
+          if (box.id === id) return { ...box, readingOrder: null };
+          return box.readingOrder > removed ? { ...box, readingOrder: box.readingOrder - 1 } : box;
+        }),
+      );
+    }
+  }
+
+  resetReadingOrder(documentId: string, page: number): void {
+    this.annotations.update((all) =>
+      all.map((box) => (box.documentId === documentId && box.page === page ? { ...box, readingOrder: null } : box)),
+    );
   }
 }

@@ -21,11 +21,140 @@ type Point = { x: number; y: number };
 type Rect = { x: number; y: number; width: number; height: number };
 type Handle = 'nw' | 'ne' | 'sw' | 'se';
 type DragMode = 'draw' | 'move' | 'resize';
+type Color = { r: number; g: number; b: number };
+type PixelBounds = { minX: number; minY: number; maxX: number; maxY: number };
 
 const MIN_BOX_FRACTION = 0.008;
+const SNAP_PADDING_PX = 3;
+const SNAP_COLOR_THRESHOLD = 28;
+const AUTO_SPLIT_MIN_GAP_PX = 2;
+const AUTO_SPLIT_MIN_LINE_PX = 3;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+// Averages the region's border pixels rather than assuming white: users draw the
+// draft box with some slack around the content, so the border is almost always
+// background, whatever its actual color (scans, photos, dark-mode exports, ...).
+function sampleEdgeColor(data: Uint8ClampedArray, width: number, height: number): Color {
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let count = 0;
+  const add = (x: number, y: number) => {
+    const i = (y * width + x) * 4;
+    r += data[i];
+    g += data[i + 1];
+    b += data[i + 2];
+    count++;
+  };
+  for (let x = 0; x < width; x++) {
+    add(x, 0);
+    add(x, height - 1);
+  }
+  for (let y = 1; y < height - 1; y++) {
+    add(0, y);
+    add(width - 1, y);
+  }
+  return count > 0 ? { r: r / count, g: g / count, b: b / count } : { r: 255, g: 255, b: 255 };
+}
+
+function findContentBounds(imageData: ImageData, threshold: number): PixelBounds | null {
+  const { data, width, height } = imageData;
+  const background = sampleEdgeColor(data, width, height);
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const dr = data[i] - background.r;
+      const dg = data[i + 1] - background.g;
+      const db = data[i + 2] - background.b;
+      if (Math.sqrt(dr * dr + dg * dg + db * db) > threshold) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  return maxX >= minX && maxY >= minY ? { minX, minY, maxX, maxY } : null;
+}
+
+/** Splits a region into one bounds box per horizontal band of content (text line): rows are
+ *  classified as ink/blank against the sampled background, contiguous ink rows separated by only
+ *  a small gap are merged into one band, then each band is cropped tightly to its own content on
+ *  the x-axis so lines of different lengths still get snug boxes. */
+function findTextLineBounds(imageData: ImageData, threshold: number): PixelBounds[] {
+  const { data, width, height } = imageData;
+  const background = sampleEdgeColor(data, width, height);
+
+  const isForeground = (x: number, y: number): boolean => {
+    const i = (y * width + x) * 4;
+    const dr = data[i] - background.r;
+    const dg = data[i + 1] - background.g;
+    const db = data[i + 2] - background.b;
+    return Math.sqrt(dr * dr + dg * dg + db * db) > threshold;
+  };
+
+  const rowHasContent: boolean[] = new Array(height).fill(false);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (isForeground(x, y)) {
+        rowHasContent[y] = true;
+        break;
+      }
+    }
+  }
+
+  const rawBands: Array<{ top: number; bottom: number }> = [];
+  let start = -1;
+  for (let y = 0; y < height; y++) {
+    if (rowHasContent[y]) {
+      if (start === -1) start = y;
+    } else if (start !== -1) {
+      rawBands.push({ top: start, bottom: y - 1 });
+      start = -1;
+    }
+  }
+  if (start !== -1) rawBands.push({ top: start, bottom: height - 1 });
+
+  const bands: Array<{ top: number; bottom: number }> = [];
+  for (const band of rawBands) {
+    const last = bands[bands.length - 1];
+    if (last && band.top - last.bottom - 1 <= AUTO_SPLIT_MIN_GAP_PX) {
+      last.bottom = band.bottom;
+    } else {
+      bands.push({ ...band });
+    }
+  }
+
+  const lines: PixelBounds[] = [];
+  for (const band of bands) {
+    if (band.bottom - band.top + 1 < AUTO_SPLIT_MIN_LINE_PX) continue;
+
+    let minX = width;
+    let maxX = -1;
+    for (let y = band.top; y <= band.bottom; y++) {
+      for (let x = 0; x < width; x++) {
+        if (isForeground(x, y)) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+        }
+      }
+    }
+    if (maxX >= minX) {
+      lines.push({ minX, minY: band.top, maxX, maxY: band.bottom });
+    }
+  }
+
+  return lines;
 }
 
 function resizeRect(origin: Rect, handle: Handle, point: Point): Rect {
@@ -79,12 +208,13 @@ export class DocumentViewer {
     return this.annotationService.forPage(doc.id, this.workspace.currentPage());
   });
 
-  protected readonly showPatches = signal(false);
-  protected readonly patchSize = signal(16);
   protected readonly patchGridSize = computed(() => {
-    const size = Math.max(1, this.patchSize()) * this.workspace.scale();
+    const size = Math.max(1, this.workspace.patchSize()) * this.workspace.scale();
     return `${size}px ${size}px`;
   });
+
+  protected readonly readingOrderMode = signal(false);
+  protected readonly autoSplitMode = signal(false);
 
   private pdfPageCache: PDFPageProxy | null = null;
   private imageCache: HTMLImageElement | null = null;
@@ -203,7 +333,7 @@ export class DocumentViewer {
   protected onPatchSizeInput(event: Event): void {
     const value = Number((event.target as HTMLInputElement).value);
     if (Number.isFinite(value) && value > 0) {
-      this.patchSize.set(value);
+      this.workspace.patchSize.set(value);
     }
   }
 
@@ -215,7 +345,30 @@ export class DocumentViewer {
     return this.labelService.labelById(labelId)?.name ?? 'Unknown label';
   }
 
+  protected selectPaletteLabel(id: string): void {
+    this.labelService.toggleActive(id);
+  }
+
+  protected toggleReadingOrderMode(): void {
+    this.readingOrderMode.update((active) => !active);
+    if (this.readingOrderMode()) this.autoSplitMode.set(false);
+    this.annotationService.select(null);
+  }
+
+  protected resetReadingOrder(): void {
+    const doc = this.workspace.selectedDocument();
+    if (!doc) return;
+    this.annotationService.resetReadingOrder(doc.id, this.workspace.currentPage());
+  }
+
+  protected toggleAutoSplitMode(): void {
+    this.autoSplitMode.update((active) => !active);
+    if (this.autoSplitMode()) this.readingOrderMode.set(false);
+    this.annotationService.select(null);
+  }
+
   protected onOverlayPointerDown(event: PointerEvent): void {
+    if (this.readingOrderMode()) return;
     const label = this.labelService.activeLabel();
     if (!label) return;
     const point = this.pointFromEvent(event);
@@ -230,6 +383,12 @@ export class DocumentViewer {
 
   protected onBoxPointerDown(event: PointerEvent, box: BoxAnnotation): void {
     event.stopPropagation();
+    if (this.readingOrderMode()) {
+      const doc = this.workspace.selectedDocument();
+      if (!doc) return;
+      this.annotationService.toggleReadingOrder(doc.id, this.workspace.currentPage(), box.id);
+      return;
+    }
     const point = this.pointFromEvent(event);
     if (!point) return;
 
@@ -302,16 +461,22 @@ export class DocumentViewer {
       const doc = this.workspace.selectedDocument();
       const label = this.labelService.activeLabel();
       if (draft && doc && label && draft.width > MIN_BOX_FRACTION && draft.height > MIN_BOX_FRACTION) {
-        this.annotationService.add({
-          documentId: doc.id,
-          page: this.workspace.currentPage(),
-          labelId: label.id,
-          x: draft.x,
-          y: draft.y,
-          width: draft.width,
-          height: draft.height,
-          text: '',
-        });
+        if (this.autoSplitMode()) {
+          this.autoSplitRegion(draft, doc.id, label.id);
+        } else {
+          const snapped = this.snapToContent(draft);
+          this.annotationService.add({
+            documentId: doc.id,
+            page: this.workspace.currentPage(),
+            labelId: label.id,
+            x: snapped.x,
+            y: snapped.y,
+            width: snapped.width,
+            height: snapped.height,
+            text: '',
+            readingOrder: null,
+          });
+        }
       }
       this.draftBox.set(null);
     }
@@ -323,6 +488,97 @@ export class DocumentViewer {
     this.resizeHandle = null;
     this.endWindowDrag();
   };
+
+  /** Shrinks a freshly-drawn box to the tight bounds of its content (e.g. text), so a loose
+   *  drag still yields a snug box. Falls back to the drawn rect if nothing distinct is found. */
+  private snapToContent(rect: Rect): Rect {
+    const canvas = this.canvasEl()?.nativeElement;
+    if (!canvas || canvas.width === 0 || canvas.height === 0) return rect;
+
+    const px = Math.round(rect.x * canvas.width);
+    const py = Math.round(rect.y * canvas.height);
+    const pw = Math.round(rect.width * canvas.width);
+    const ph = Math.round(rect.height * canvas.height);
+    if (pw < 3 || ph < 3) return rect;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return rect;
+
+    let imageData: ImageData;
+    try {
+      imageData = ctx.getImageData(px, py, pw, ph);
+    } catch {
+      return rect;
+    }
+
+    const bounds = findContentBounds(imageData, SNAP_COLOR_THRESHOLD);
+    if (!bounds) return rect;
+
+    const minX = Math.max(0, bounds.minX - SNAP_PADDING_PX);
+    const minY = Math.max(0, bounds.minY - SNAP_PADDING_PX);
+    const maxX = Math.min(pw - 1, bounds.maxX + SNAP_PADDING_PX);
+    const maxY = Math.min(ph - 1, bounds.maxY + SNAP_PADDING_PX);
+
+    return {
+      x: (px + minX) / canvas.width,
+      y: (py + minY) / canvas.height,
+      width: (maxX - minX + 1) / canvas.width,
+      height: (maxY - minY + 1) / canvas.height,
+    };
+  }
+
+  /** Detects horizontal bands of content (text lines) inside a drawn region and creates one
+   *  annotation per band, each cropped to that line's own content. Falls back to a single box
+   *  spanning the whole region when no distinct lines are found (e.g. a blank patch). */
+  private autoSplitRegion(rect: Rect, documentId: string, labelId: string): void {
+    const canvas = this.canvasEl()?.nativeElement;
+    if (!canvas || canvas.width === 0 || canvas.height === 0) return;
+
+    const px = Math.round(rect.x * canvas.width);
+    const py = Math.round(rect.y * canvas.height);
+    const pw = Math.round(rect.width * canvas.width);
+    const ph = Math.round(rect.height * canvas.height);
+    if (pw < 3 || ph < 3) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let imageData: ImageData;
+    try {
+      imageData = ctx.getImageData(px, py, pw, ph);
+    } catch {
+      return;
+    }
+
+    const lines = findTextLineBounds(imageData, SNAP_COLOR_THRESHOLD);
+    if (lines.length === 0) {
+      lines.push({ minX: 0, minY: 0, maxX: pw - 1, maxY: ph - 1 });
+    }
+
+    const page = this.workspace.currentPage();
+    for (const line of lines) {
+      const minX = Math.max(0, line.minX - SNAP_PADDING_PX);
+      const minY = Math.max(0, line.minY - SNAP_PADDING_PX);
+      const maxX = Math.min(pw - 1, line.maxX + SNAP_PADDING_PX);
+      const maxY = Math.min(ph - 1, line.maxY + SNAP_PADDING_PX);
+
+      const width = (maxX - minX + 1) / canvas.width;
+      const height = (maxY - minY + 1) / canvas.height;
+      if (width <= MIN_BOX_FRACTION || height <= MIN_BOX_FRACTION) continue;
+
+      this.annotationService.add({
+        documentId,
+        page,
+        labelId,
+        x: (px + minX) / canvas.width,
+        y: (py + minY) / canvas.height,
+        width,
+        height,
+        text: '',
+        readingOrder: null,
+      });
+    }
+  }
 
   private pointFromEvent(event: PointerEvent, clampToBounds = false): Point | null {
     const overlay = this.overlayEl()?.nativeElement;

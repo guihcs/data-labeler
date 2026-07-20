@@ -1,6 +1,32 @@
 <div class="shell">
   <header class="app-header">
     <span class="app-title">PDF &amp; Image Data Labeler</span>
+    <label class="import-btn" [class.disabled]="workspace.documents().length === 0 || importing()">
+      {{ importing() ? 'Importing…' : 'Import JSON' }}
+      <input
+        type="file"
+        accept=".json,application/json"
+        hidden
+        [disabled]="workspace.documents().length === 0 || importing()"
+        (change)="importJson($event)"
+      />
+    </label>
+    <button
+      type="button"
+      class="export-btn"
+      [disabled]="workspace.documents().length === 0 || exporting()"
+      (click)="exportJson()"
+    >
+      {{ exporting() ? 'Exporting…' : 'Export JSON' }}
+    </button>
+    @if (importError()) {
+      <span class="export-error">{{ importError() }}</span>
+    } @else if (importMessage()) {
+      <span class="import-message">{{ importMessage() }}</span>
+    }
+    @if (exportError()) {
+      <span class="export-error">{{ exportError() }}</span>
+    }
   </header>
 
   <div class="workspace">

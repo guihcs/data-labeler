@@ -23,8 +23,7 @@ export class LabelManager {
   }
 
   selectLabel(id: string): void {
-    const isActive = this.labelService.activeLabelId() === id;
-    this.labelService.setActiveLabel(isActive ? null : id);
+    this.labelService.toggleActive(id);
   }
 
   startEditing(event: MouseEvent, id: string): void {

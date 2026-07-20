@@ -19,9 +19,9 @@
       >
         <div class="item-header">
           <span class="swatch" [style.background]="labelColor(box.labelId)"></span>
-          <select class="label-select" [value]="box.labelId" (click)="$event.stopPropagation()" (change)="updateLabel(box.id, $event)">
+          <select class="label-select" (click)="$event.stopPropagation()" (change)="updateLabel(box.id, $event)">
             @for (label of labelService.labels(); track label.id) {
-              <option [value]="label.id">{{ label.name }}</option>
+              <option [value]="label.id" [selected]="label.id === box.labelId">{{ label.name }}</option>
             }
           </select>
           <button type="button" class="remove-btn" (click)="$event.stopPropagation(); remove(box.id)">×</button>
