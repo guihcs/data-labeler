@@ -50,6 +50,28 @@
       opacity: 0.4
       cursor: default
 
+.patch-toggle
+  display: flex
+  align-items: center
+  gap: 0.4rem
+  font-size: 0.8rem
+  color: var(--text-muted)
+
+  label
+    display: flex
+    align-items: center
+    gap: 0.3rem
+    cursor: pointer
+
+.patch-size-input
+  width: 3.2rem
+  padding: 0.2rem 0.35rem
+  border-radius: 5px
+  border: 1px solid var(--border)
+  background: var(--surface)
+  color: var(--text)
+  font-size: 0.8rem
+
 .active-label
   margin-left: auto
   display: flex
@@ -103,6 +125,14 @@ canvas
 
   &.drawable
     cursor: crosshair
+
+.patch-grid
+  position: absolute
+  inset: 0
+  pointer-events: none
+  background-image: linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)
+  mix-blend-mode: difference
+  opacity: 0.65
 
 .box
   position: absolute

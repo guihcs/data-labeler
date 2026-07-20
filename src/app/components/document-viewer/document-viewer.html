@@ -22,6 +22,28 @@
       <button type="button" (click)="workspace.zoomIn()">+</button>
     </div>
 
+    <div class="patch-toggle">
+      <label>
+        <input
+          type="checkbox"
+          [checked]="showPatches()"
+          (change)="showPatches.set($any($event.target).checked)"
+        />
+        Patches
+      </label>
+      @if (showPatches()) {
+        <input
+          class="patch-size-input"
+          type="number"
+          min="1"
+          [value]="patchSize()"
+          (input)="onPatchSizeInput($event)"
+          title="Patch size in pixels"
+        />
+        <span>px</span>
+      }
+    </div>
+
     <div class="active-label" [class.none]="!labelService.activeLabel()">
       @if (labelService.activeLabel(); as label) {
         <span class="swatch" [style.background]="label.color"></span>
@@ -83,6 +105,9 @@
           ></div>
         }
       </div>
+      @if (showPatches()) {
+        <div class="patch-grid" [style.backgroundSize]="patchGridSize()"></div>
+      }
     </div>
   }
 </div>

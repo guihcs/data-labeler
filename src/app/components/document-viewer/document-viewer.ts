@@ -79,6 +79,13 @@ export class DocumentViewer {
     return this.annotationService.forPage(doc.id, this.workspace.currentPage());
   });
 
+  protected readonly showPatches = signal(false);
+  protected readonly patchSize = signal(16);
+  protected readonly patchGridSize = computed(() => {
+    const size = Math.max(1, this.patchSize()) * this.workspace.scale();
+    return `${size}px ${size}px`;
+  });
+
   private pdfPageCache: PDFPageProxy | null = null;
   private imageCache: HTMLImageElement | null = null;
   private lastLoadedKey = '';
@@ -191,6 +198,13 @@ export class DocumentViewer {
     const containerWidth = this.scrollContainerEl()?.nativeElement.clientWidth ?? 900;
     const available = Math.max(containerWidth - 48, 200);
     return Math.min(1.5, Math.max(0.2, available / naturalWidth));
+  }
+
+  protected onPatchSizeInput(event: Event): void {
+    const value = Number((event.target as HTMLInputElement).value);
+    if (Number.isFinite(value) && value > 0) {
+      this.patchSize.set(value);
+    }
   }
 
   protected labelColor(labelId: string): string {
