@@ -1,0 +1,57 @@
+<div class="panel-header">
+  <h2>Files</h2>
+  <label class="pick-folder-btn">
+    @if (loading()) {
+      Loading…
+    } @else {
+      Select Folder
+    }
+    <input
+      type="file"
+      webkitdirectory
+      multiple
+      hidden
+      (change)="onFolderSelected($event)"
+    />
+  </label>
+</div>
+
+@if (folderName()) {
+  <div class="folder-name" [title]="folderName()">{{ folderName() }}</div>
+}
+
+@if (loadError()) {
+  <div class="load-warning">Couldn't read that folder: {{ loadError() }}</div>
+}
+
+@if (failedLoads().length > 0) {
+  <div class="load-warning">
+    Skipped {{ failedLoads().length }} file(s) that couldn't be opened:
+    <ul>
+      @for (item of failedLoads(); track item.name) {
+        <li>{{ item.name }} — {{ item.reason }}</li>
+      }
+    </ul>
+  </div>
+}
+
+<div class="file-list">
+  @if (workspace.documents().length === 0) {
+    <p class="empty-hint">No files loaded yet. Select a folder containing PDFs or images.</p>
+  } @else {
+    @for (doc of workspace.documents(); track doc.id) {
+      <button
+        type="button"
+        class="file-row"
+        [class.active]="workspace.selectedDocumentId() === doc.id"
+        (click)="selectDocument(doc.id)"
+      >
+        <span class="file-icon" [class.pdf]="doc.kind === 'pdf'">{{ doc.kind === 'pdf' ? 'PDF' : 'IMG' }}</span>
+        <span class="file-name" [title]="doc.path">{{ doc.name }}</span>
+        @if (doc.kind === 'pdf') {
+          <span class="page-count">{{ doc.pageCount }}p</span>
+        }
+      </button>
+    }
+  }
+</div>

@@ -1,12 +1,14 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { FileList } from './components/file-list/file-list';
+import { DocumentViewer } from './components/document-viewer/document-viewer';
+import { LabelManager } from './components/label-manager/label-manager';
+import { AnnotationPanel } from './components/annotation-panel/annotation-panel';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [FileList, DocumentViewer, LabelManager, AnnotationPanel],
   templateUrl: './app.html',
-  styleUrl: './app.sass'
+  styleUrl: './app.sass',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class App {
-  protected readonly title = signal('data-labeler');
-}
+export class App {}

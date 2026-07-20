@@ -1,0 +1,40 @@
+<div class="panel-header">
+  <h2>Annotations</h2>
+  @if (workspace.selectedDocument()) {
+    <span class="count">{{ pageAnnotations().length }}</span>
+  }
+</div>
+
+<div class="annotation-list">
+  @if (!workspace.selectedDocument()) {
+    <p class="empty-hint">Select a document to see its annotations.</p>
+  } @else if (pageAnnotations().length === 0) {
+    <p class="empty-hint">No boxes on this page yet. Pick a label and drag on the page to draw one.</p>
+  } @else {
+    @for (box of pageAnnotations(); track box.id) {
+      <div
+        class="annotation-item"
+        [class.selected]="annotationService.selectedAnnotationId() === box.id"
+        (click)="select(box.id)"
+      >
+        <div class="item-header">
+          <span class="swatch" [style.background]="labelColor(box.labelId)"></span>
+          <select class="label-select" [value]="box.labelId" (click)="$event.stopPropagation()" (change)="updateLabel(box.id, $event)">
+            @for (label of labelService.labels(); track label.id) {
+              <option [value]="label.id">{{ label.name }}</option>
+            }
+          </select>
+          <button type="button" class="remove-btn" (click)="$event.stopPropagation(); remove(box.id)">×</button>
+        </div>
+        <textarea
+          class="item-text"
+          rows="2"
+          placeholder="Transcribe / describe what's inside this box…"
+          [value]="box.text"
+          (click)="$event.stopPropagation()"
+          (input)="updateText(box.id, $event)"
+        ></textarea>
+      </div>
+    }
+  }
+</div>

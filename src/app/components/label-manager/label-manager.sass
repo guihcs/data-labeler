@@ -1,0 +1,104 @@
+:host
+  display: flex
+  flex-direction: column
+  border-bottom: 1px solid var(--border)
+  max-height: 45%
+
+.panel-header
+  padding: 0.75rem 0.75rem 0.4rem
+
+  h2
+    margin: 0
+    font-size: 0.9rem
+    text-transform: uppercase
+    letter-spacing: 0.05em
+    color: var(--text-muted)
+
+.add-label
+  display: flex
+  gap: 0.4rem
+  padding: 0 0.75rem 0.6rem
+
+  input
+    flex: 1
+    min-width: 0
+    padding: 0.35rem 0.5rem
+    border-radius: 6px
+    border: 1px solid var(--border)
+    background: var(--surface)
+    color: var(--text)
+    font-size: 0.8rem
+
+  button
+    padding: 0.35rem 0.7rem
+    border: none
+    border-radius: 6px
+    background: var(--accent)
+    color: #fff
+    font-size: 0.8rem
+    cursor: pointer
+
+    &:hover
+      background: var(--accent-hover)
+
+.label-list
+  flex: 1
+  overflow-y: auto
+  padding: 0 0.4rem 0.4rem
+
+.empty-hint
+  padding: 0.25rem 0.5rem 0.75rem
+  color: var(--text-muted)
+  font-size: 0.8rem
+  line-height: 1.4
+
+.label-row
+  display: flex
+  align-items: center
+  gap: 0.5rem
+  padding: 0.35rem 0.5rem
+  border-radius: 6px
+  cursor: pointer
+
+  &:hover
+    background: var(--surface-hover)
+
+  &.active
+    background: var(--accent-soft)
+    outline: 1px solid var(--accent)
+
+.swatch
+  width: 0.8rem
+  height: 0.8rem
+  border-radius: 3px
+  flex: none
+
+.label-name
+  flex: 1
+  min-width: 0
+  border: none
+  background: transparent
+  color: var(--text)
+  font-size: 0.82rem
+  padding: 0.1rem 0.2rem
+  border-radius: 4px
+
+  &:focus
+    background: var(--surface)
+    outline: 1px solid var(--border)
+
+.remove-btn
+  flex: none
+  width: 1.2rem
+  height: 1.2rem
+  border: none
+  border-radius: 50%
+  background: transparent
+  color: var(--text-muted)
+  cursor: pointer
+  font-size: 0.85rem
+  line-height: 1
+
+  &:hover
+    background: color-mix(in srgb, var(--danger) 15%, transparent)
+    color: var(--danger)

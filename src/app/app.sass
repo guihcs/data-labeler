@@ -1,0 +1,49 @@
+:host
+  display: block
+  height: 100vh
+
+.shell
+  display: flex
+  flex-direction: column
+  height: 100%
+
+.app-header
+  flex: none
+  display: flex
+  align-items: center
+  padding: 0.6rem 1rem
+  border-bottom: 1px solid var(--border)
+  background: var(--surface)
+
+.app-title
+  font-size: 0.95rem
+  font-weight: 700
+  letter-spacing: 0.02em
+
+.workspace
+  flex: 1
+  min-height: 0
+  display: grid
+  grid-template-columns: 260px 1fr 320px
+
+.left-panel,
+.right-panel
+  background: var(--surface)
+  min-height: 0
+  overflow: hidden
+
+.left-panel
+  border-right: 1px solid var(--border)
+  display: flex
+  flex-direction: column
+
+.right-panel
+  border-left: 1px solid var(--border)
+  display: flex
+  flex-direction: column
+
+.center-panel
+  min-width: 0
+  min-height: 0
+  display: flex
+  flex-direction: column

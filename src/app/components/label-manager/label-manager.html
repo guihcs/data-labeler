@@ -1,0 +1,41 @@
+<div class="panel-header">
+  <h2>Labels</h2>
+</div>
+
+<form class="add-label" (submit)="$event.preventDefault(); addLabel()">
+  <input
+    type="text"
+    placeholder="New label name"
+    [value]="newLabelName()"
+    (input)="newLabelName.set($any($event.target).value)"
+  />
+  <button type="submit">Add</button>
+</form>
+
+<div class="label-list">
+  @if (labelService.labels().length === 0) {
+    <p class="empty-hint">No labels yet. Add one above, then select it to start drawing boxes.</p>
+  } @else {
+    @for (label of labelService.labels(); track label.id) {
+      <div
+        class="label-row"
+        [class.active]="labelService.activeLabelId() === label.id"
+        (click)="selectLabel(label.id)"
+      >
+        <span class="swatch" [style.background]="label.color"></span>
+        <input
+          class="label-name"
+          type="text"
+          [value]="label.name"
+          [readonly]="editingLabelId() !== label.id"
+          (click)="$event.stopPropagation()"
+          (dblclick)="startEditing($event, label.id)"
+          (blur)="commitRename(label.id, $event)"
+          (keydown.enter)="$any($event.target).blur()"
+          (keydown.escape)="cancelEditing($event, label.id)"
+        />
+        <button type="button" class="remove-btn" (click)="removeLabel($event, label.id)">×</button>
+      </div>
+    }
+  }
+</div>

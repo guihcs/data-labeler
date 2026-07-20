@@ -1,0 +1,88 @@
+<div class="toolbar">
+  @if (workspace.selectedDocument(); as doc) {
+    <span class="doc-name" [title]="doc.path">{{ doc.name }}</span>
+
+    @if (doc.kind === 'pdf') {
+      <div class="page-nav">
+        <button type="button" (click)="workspace.previousPage()" [disabled]="workspace.currentPage() <= 1">‹</button>
+        <span>Page {{ workspace.currentPage() }} / {{ doc.pageCount }}</span>
+        <button
+          type="button"
+          (click)="workspace.nextPage()"
+          [disabled]="workspace.currentPage() >= doc.pageCount"
+        >
+          ›
+        </button>
+      </div>
+    }
+
+    <div class="zoom">
+      <button type="button" (click)="workspace.zoomOut()">−</button>
+      <span>{{ workspace.scale() * 100 | number: '1.0-0' }}%</span>
+      <button type="button" (click)="workspace.zoomIn()">+</button>
+    </div>
+
+    <div class="active-label" [class.none]="!labelService.activeLabel()">
+      @if (labelService.activeLabel(); as label) {
+        <span class="swatch" [style.background]="label.color"></span>
+        Drawing with <strong>{{ label.name }}</strong>
+      } @else {
+        Select a label on the right to start drawing boxes
+      }
+    </div>
+  } @else {
+    <span class="doc-name muted">No document selected</span>
+  }
+</div>
+
+<div class="canvas-scroll" #scrollContainer>
+  @if (!workspace.selectedDocument()) {
+    <div class="empty-state">Select a folder on the left, then choose a file to start labeling.</div>
+  } @else if (renderError()) {
+    <div class="empty-state error">
+      Couldn't render <strong>{{ workspace.selectedDocument()!.name }}</strong>.<br />
+      {{ renderError() }}
+    </div>
+  } @else {
+    <div class="page-wrapper">
+      <canvas #contentCanvas></canvas>
+      <div
+        class="overlay"
+        #overlay
+        [class.drawable]="!!labelService.activeLabel()"
+        (pointerdown)="onOverlayPointerDown($event)"
+      >
+        @for (box of pageAnnotations(); track box.id) {
+          <div
+            class="box"
+            [class.selected]="annotationService.selectedAnnotationId() === box.id"
+            [style.left.%]="box.x * 100"
+            [style.top.%]="box.y * 100"
+            [style.width.%]="box.width * 100"
+            [style.height.%]="box.height * 100"
+            [style.--box-color]="labelColor(box.labelId)"
+            (pointerdown)="onBoxPointerDown($event, box)"
+          >
+            <span class="box-label">{{ labelName(box.labelId) }}</span>
+            @if (annotationService.selectedAnnotationId() === box.id) {
+              <span class="handle nw" (pointerdown)="onResizeHandlePointerDown($event, box, 'nw')"></span>
+              <span class="handle ne" (pointerdown)="onResizeHandlePointerDown($event, box, 'ne')"></span>
+              <span class="handle sw" (pointerdown)="onResizeHandlePointerDown($event, box, 'sw')"></span>
+              <span class="handle se" (pointerdown)="onResizeHandlePointerDown($event, box, 'se')"></span>
+              <button type="button" class="box-delete" (pointerdown)="onDeleteBox($event, box)">×</button>
+            }
+          </div>
+        }
+        @if (draftBox(); as draft) {
+          <div
+            class="box drafting"
+            [style.left.%]="draft.x * 100"
+            [style.top.%]="draft.y * 100"
+            [style.width.%]="draft.width * 100"
+            [style.height.%]="draft.height * 100"
+          ></div>
+        }
+      </div>
+    </div>
+  }
+</div>
