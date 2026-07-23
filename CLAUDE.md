@@ -43,7 +43,7 @@ state layer:
   to a canvas. The worker is served from `public/pdf.worker.min.mjs`.
 - `ExportService` — walks every document/page's annotations and serializes them to a JSON file
   (triggered via an `<a download>` blob URL). This is the source of truth for the export schema
-  (normalized 0..1 box coords, plus optional pixel coords and per-patch splits — see below).
+  (normalized 0..1 box coords plus optional pixel coords — see below).
 
 Components (`src/app/components/*`) are one-per-concern and largely correspond to the app's visual
 regions: `file-list` (folder picker + document list), `document-viewer` (the canvas/overlay editor
@@ -84,11 +84,6 @@ element, so drags that leave the element bounds still track correctly.
 
 `ExportService` output is nested `documents[].pages[].annotations[]`, where each annotation has
 both normalized (`box`) and pixel (`boxPixel`) coordinates, plus OCR `text` and `readingOrder`.
-When the patch-grid overlay is enabled, each page also gets a sibling `patches[]` array (not
-nested inside `annotations`): one entry per annotation box × grid tile it overlaps, carrying only
-label identity (`annotationId`/`label`/`labelId`/`color`) and that tile's intersection geometry in
-patch-local normalized and pixel coordinates (`splitIntoPatches`, mirrors the CSS patch grid
-overlay which is anchored at the page's top-left corner) — a box spanning two tiles becomes two
-entries there, each covering its own portion. OCR text and reading order live only on the parent
-annotation, never on a patch split. Pages with zero annotations are omitted. Page pixel dimensions
-come from `pdf.js` viewport (`scale: 1`) or `createImageBitmap` for images.
+Pages with zero annotations are omitted. Page pixel dimensions come from `pdf.js` viewport
+(`scale: 1`) or `createImageBitmap` for images. The patch-grid overlay (`WorkspaceService.showPatches`/
+`patchSize`) is a `document-viewer` visual aid only — it is not reflected in the export.

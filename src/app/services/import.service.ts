@@ -31,7 +31,6 @@ interface ImportDocument {
 }
 
 interface ImportPayload {
-  patches?: { enabled: boolean; size: number } | null;
   documents?: ImportDocument[];
 }
 
@@ -105,11 +104,6 @@ export class ImportService {
           summary.annotationsImported++;
         }
       }
-    }
-
-    if (payload.patches) {
-      this.workspace.showPatches.set(payload.patches.enabled);
-      this.workspace.patchSize.set(payload.patches.size);
     }
 
     return summary;
